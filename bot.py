@@ -96,7 +96,7 @@ async def start(m: Message, state: FSMContext):
 
 @dp.callback_query(F.data == "accept_gift")
 async def accept_gift(c: CallbackQuery):
-    await c.message.answer("⏳ **Ожидайте.** Гарант проверяет поступление вашей стороны сделки.")
+    await c.message.answer("⏳ Ожидайте. Вы сможете вывести предмет как только продавец подтвердит получение вашей стороны.")
     await c.answer()
 
 # ================= АДМИНКА =================
