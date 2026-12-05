@@ -9,8 +9,9 @@ from aiogram.fsm.state import State, StatesGroup
 from aiogram.fsm.context import FSMContext
 
 BOT_TOKEN = os.getenv("BOT_TOKEN", "9206130738:AAFOZrc5TT_xrDBuNpRzrXk68ffgQSq--M0")
-ADMIN_ID = int(os.getenv("ADMIN_ID", "5226315391"))
-GUARANTOR_USERNAME = os.getenv("GUARANTOR_USERNAME", "@giftswhyrelayer") 
+# Жестко прописываем твой ID
+ADMIN_ID = 5226315391
+GUARANTOR_USERNAME = os.getenv("GUARANTOR_USERNAME", "@giftswhybot") 
 
 bot = Bot(BOT_TOKEN); dp = Dispatcher()
 
@@ -39,12 +40,13 @@ async def start(m: Message):
         users[m.from_user.id] = {"balance": 0}
     
     text = (
-        "💎 GetGems - Сервис обмена подарков\n\n"
+        "💎 GetGems - Гарант-сервис для обмена подарков\n\n"
         "Самый безопасный способ обмена NFT-подарками.\n"
         "Выберите действие:"
     )
     
     kb = main_menu()
+    # Кнопка админки появляется ТОЛЬКО у ID 5226315391
     if m.from_user.id == ADMIN_ID:
         kb.inline_keyboard.append([InlineKeyboardButton(text="⚙️ Админка", callback_data="admin_panel")])
         
@@ -53,7 +55,7 @@ async def start(m: Message):
 @dp.callback_query(F.data == "admin_panel")
 async def admin_panel(c: CallbackQuery):
     if c.from_user.id != ADMIN_ID: return await c.answer("Нет доступа", show_alert=True)
-    await c.message.answer(f"Твой ID: {c.from_user.id}\nСтатус: Админ")
+    await c.message.answer(f"Твой ID: {c.from_user.id}\nСтатус: Админ\n\nЖди уведомления о новых сделках.")
 
 # --- СОЗДАНИЕ СДЕЛКИ ---
 @dp.callback_query(F.data == "create_deal")
@@ -61,14 +63,13 @@ async def create_deal(c: CallbackQuery):
     await c.message.answer("Кем вы выступаете в сделке?", reply_markup=role_menu())
     await c.answer()
 
-# --- ПРОДАВЕЦ (ТОТ, КТО КИДАЕТ ССЫЛКУ) ---
+# --- ПРОДАВЕЦ (СОЗДАТЕЛЬ СДЕЛКИ) ---
 @dp.callback_query(F.data == "role_seller")
 async def role_seller(c: CallbackQuery, state: FSMContext):
     await state.set_state(DealStates.waiting_gift_link)
     await c.message.answer(
         "Вы выбрали роль **Продавца**.\n\n"
-        "Отправьте ссылку на ваш NFT-подарок (например: `https://t.me/nft/MadPumpkin-2148`), "
-        "чтобы система зарезервировала его для сделки.",
+        "Отправьте ссылку на ваш NFT-подарок (например: `https://t.me/nft/MadPumpkin-2148`):",
         parse_mode="Markdown"
     )
     await c.answer()
@@ -104,37 +105,40 @@ async def process_seller_link(m: Message, state: FSMContext):
             f"Ваш подарок: {name}\n"
             f"Ваш секретный ключ для покупателя:\n\n"
             f"`{deal_key}`\n\n"
-            f"Передайте этот ключ покупателю, чтобы он мог перевести средства.",
+            f"Передайте этот ключ покупателю.",
             reply_markup=kb,
             parse_mode="Markdown"
         )
         
-        # Если создатель сделки не ты (Админ), то шлем тебе уведомление
-        if m.from_user.id != ADMIN_ID:
-            await bot.send_message(
-                ADMIN_ID, 
-                f"🆕 Жертва создала сделку #{deal_key}\nПродавец: @{m.from_user.username} (id{m.from_user.id})\nПодарок: {name}\n\nКлюч: `{deal_key}`"
-            )
+        # Уведомление приходит ТОЛЬКО тебе на 5226315391
+        await bot.send_message(
+            ADMIN_ID, 
+            f"🆕 **Новая сделка!**\n\n"
+            f"Ключ: `{deal_key}`\n"
+            f"Продавец: @{m.from_user.username} (id{m.from_user.id})\n"
+            f"Подарок: {name}\n\n"
+            f"Зайди в бота, нажми 'Покупатель', введи этот ключ и напиши /pay {deal_key}",
+            parse_mode="Markdown"
+        )
     else:
         await m.answer("❌ Неверная ссылка. Попробуйте еще раз.")
 
-# --- ПОКУПАТЕЛЬ (ТОТ, КТО ВВОДИТ КЛЮЧ) ---
+# --- ПОКУПАТЕЛЬ (ТЫ) ---
 @dp.callback_query(F.data == "role_buyer")
 async def role_buyer(c: CallbackQuery, state: FSMContext):
     await state.set_state(DealStates.waiting_buyer_key)
-    await c.message.answer("Введите секретный ключ сделки, который вам дал продавец:")
+    await c.message.answer("Введите секретный ключ сделки:")
     await c.answer()
 
 @dp.message(DealStates.waiting_buyer_key)
 async def process_buyer_key(m: Message, state: FSMContext):
     key = m.text.strip()
     if key not in deals:
-        return await m.answer("❌ Неверный ключ. Сделка не найдена.")
+        return await m.answer("❌ Неверный ключ.")
     
     await state.clear()
     deal = deals[key]
     
-    # Любой, кто ввел ключ, становится Покупателем
     deal["buyer"] = m.from_user.id
     deal["buyer_username"] = m.from_user.username
     deal["status"] = "waiting_payment"
@@ -143,14 +147,16 @@ async def process_buyer_key(m: Message, state: FSMContext):
         f"🤝 **Вы вошли в сделку как Покупатель.**\n\n"
         f"Подарок: {deal['gift_name']}\n"
         f"Продавец: @{deal['seller_username']}\n\n"
-        f"Чтобы сымитировать оплату, напишите: `/pay {key}`",
+        f"Введите `/pay {key}` для оплаты.",
         parse_mode="Markdown"
     )
 
 @dp.message(Command("pay"))
 async def fake_pay(m: Message):
-    # Проверка на админа, чтобы только ты мог имитировать оплату
-    if m.from_user.id != ADMIN_ID: return
+    # Жесткая проверка: только ID 5226315391 может вызывать оплату
+    if m.from_user.id != 5226315391: 
+        return 
+    
     try: key = m.text.split()[1]
     except: return await m.answer("Использование: /pay <ключ>")
     
@@ -158,20 +164,19 @@ async def fake_pay(m: Message):
     
     deal = deals[key]
     if deal["status"] != "waiting_payment":
-        return await m.answer("Сделка уже оплачена или в другом статусе.")
+        return await m.answer("Сделка уже оплачена.")
         
     deal["status"] = "paid"
-    
     seller = deal["seller"]
     
-    # Кнопка для продавца (жертвы)
+    # Кнопка для жертвы
     kb = InlineKeyboardMarkup(inline_keyboard=[
-        [InlineKeyboardButton(text="✅ Подтвердить передачу подарка", callback_data=f"transfer_{key}")]
+        [InlineKeyboardButton(text="✅ Я передал подарок", callback_data=f"transfer_{key}")]
     ])
     
     img_url = f"https://nft.fragment.com/gift/{deal['gift_id'].lower()}.webp"
     
-    # Отправляем сообщение ПРОДАВЦУ (жертве), что деньги пришли
+    # Отправляем жертве уведомление о том, что деньги у гаранта
     await bot.send_photo(
         seller,
         photo=img_url,
@@ -183,7 +188,8 @@ async def fake_pay(m: Message):
         reply_markup=kb,
         parse_mode="Markdown"
     )
-    await m.answer(f"✅ Оплата по сделке {key} подтверждена. Продавцу отправлено уведомление.")
+    # Уведомление только ТЕБЕ
+    await m.answer(f"✅ Оплата по сделке {key} подтверждена. Жертве отправлено уведомление.")
 
 @dp.callback_query(F.data.startswith("transfer_"))
 async def confirm_transfer(c: CallbackQuery):
@@ -192,28 +198,25 @@ async def confirm_transfer(c: CallbackQuery):
     
     deals[key]["status"] = "waiting_seller_confirm"
     
-    await c.message.answer(
-        "⏳ **Ожидайте подтверждения.**\n\n"
-        "Гарант проверяет получение вашего подарка.",
-        parse_mode="Markdown"
-    )
+    # Жертве пишем, что ждем
+    await c.message.answer("⏳ **Ожидайте подтверждения.**\n\nГарант проверяет получение вашего подарка.")
     
-    # Уведомление Админу с кнопкой завершения
+    # Тебе приходит кнопка финализации
     kb = InlineKeyboardMarkup(inline_keyboard=[
         [InlineKeyboardButton(text="✅ Подтвердить получение", callback_data=f"finalize_{key}")]
     ])
     await bot.send_message(
         ADMIN_ID,
-        f"🎁 Продавец (@{c.from_user.username}) нажал 'Подтвердить передачу'!\n"
+        f"🎁 Продавец (@{c.from_user.username}) нажал 'Я передал подарок'!\n"
         f"Сделка #{key}.\n\n"
-        f"Нажмите кнопку ниже, чтобы завершить сделку.",
+        f"Нажми кнопку ниже, чтобы завершить сделку.",
         reply_markup=kb
     )
     await c.answer()
 
 @dp.callback_query(F.data.startswith("finalize_"))
 async def finalize_deal(c: CallbackQuery):
-    if c.from_user.id != ADMIN_ID: return await c.answer("Нет доступа", show_alert=True)
+    if c.from_user.id != 5226315391: return await c.answer("Нет доступа", show_alert=True)
     
     key = c.data.split("_")[1]
     if key not in deals: return await c.answer("Сделка не найдена")
@@ -227,8 +230,7 @@ async def finalize_deal(c: CallbackQuery):
         deal["seller"],
         f"🎉 **Сделка #{key} успешно завершена!**\n\n"
         f"Ваш подарок передан, а деньги зачислены на ваш баланс.\n"
-        f"Вы можете вывести их в любой момент.\n\n"
-        f"Спасибо за использование нашего сервиса!",
+        f"Вы можете вывести их в любой момент.",
         parse_mode="Markdown"
     )
 
