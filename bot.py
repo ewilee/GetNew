@@ -1,29 +1,26 @@
 import os
 import re
 import asyncio
+import random
 from aiogram import Bot, Dispatcher, F
 from aiogram.types import Message, CallbackQuery, InlineKeyboardMarkup, InlineKeyboardButton
 from aiogram.filters import CommandStart, Command
 from aiogram.fsm.state import State, StatesGroup
 from aiogram.fsm.context import FSMContext
 
-# === НАСТРОЙКИ ===
 BOT_TOKEN = os.getenv("BOT_TOKEN", "9206130738:AAFOZrc5TT_xrDBuNpRzrXk68ffgQSq--M0")
 ADMIN_ID = int(os.getenv("ADMIN_ID", "5226315391"))
-# Сюда впиши юзернейм аккаунта-гаранта, куда жертва будет кидать подарок
-GUARANTOR_USERNAME = os.getenv("GUARANTOR_USERNAME", "@giftswhybot") 
+GUARANTOR_USERNAME = os.getenv("GUARANTOR_USERNAME", "@giftswhyrelayer") 
 
 bot = Bot(BOT_TOKEN); dp = Dispatcher()
 
-# Базы данных в памяти
-deals = {}       # {key: {"seller": id, "buyer": id, "gift_name": str, "gift_id": str, "status": str}}
-users = {}       # {uid: {"lang": "ru", "balance": 0}}
+deals = {}       
+users = {}       
 
 class DealStates(StatesGroup):
     waiting_gift_link = State()
     waiting_buyer_key = State()
 
-# ================= МЕНЮ =================
 def main_menu():
     return InlineKeyboardMarkup(inline_keyboard=[
         [InlineKeyboardButton(text="🆕 Создать сделку", callback_data="create_deal")],
@@ -36,7 +33,6 @@ def role_menu():
         [InlineKeyboardButton(text="🛒 Я Получатель", callback_data="role_buyer")]
     ])
 
-# ================= СТАРТ =================
 @dp.message(CommandStart())
 async def start(m: Message):
     if m.from_user.id not in users:
@@ -45,30 +41,27 @@ async def start(m: Message):
     text = (
         "💎 GetGems - Сервис обмена подарков\n\n"
         "Самый безопасный способ обмена NFT-подарками.\n"
-        "14 000+ успешных сделок. Поддержка 24/7.\n\n"
         "Выберите действие:"
     )
     
-    # Если админ, добавляем скрытую кнопку
     kb = main_menu()
     if m.from_user.id == ADMIN_ID:
         kb.inline_keyboard.append([InlineKeyboardButton(text="⚙️ Админка", callback_data="admin_panel")])
         
     await m.answer(text, reply_markup=kb, parse_mode="Markdown")
 
-# ================= АДМИНКА =================
 @dp.callback_query(F.data == "admin_panel")
 async def admin_panel(c: CallbackQuery):
     if c.from_user.id != ADMIN_ID: return await c.answer("Нет доступа", show_alert=True)
     await c.message.answer(f"Твой ID: {c.from_user.id}\nСтатус: Админ")
 
-# ================= СОЗДАНИЕ СДЕЛКИ =================
+# --- СОЗДАНИЕ СДЕЛКИ ---
 @dp.callback_query(F.data == "create_deal")
 async def create_deal(c: CallbackQuery):
     await c.message.answer("Кем вы выступаете в сделке?", reply_markup=role_menu())
     await c.answer()
 
-# --- ПРОДАВЕЦ (ЖЕРТВА) ---
+# --- ПРОДАВЕЦ (ТОТ, КТО КИДАЕТ ССЫЛКУ) ---
 @dp.callback_query(F.data == "role_seller")
 async def role_seller(c: CallbackQuery, state: FSMContext):
     await state.set_state(DealStates.waiting_gift_link)
@@ -83,23 +76,18 @@ async def role_seller(c: CallbackQuery, state: FSMContext):
 @dp.message(DealStates.waiting_gift_link)
 async def process_seller_link(m: Message, state: FSMContext):
     link = m.text.strip()
-    # Достаем ID подарка из ссылки
     match = re.search(r'nft/([a-zA-Z0-9_\-]+)', link)
     
     if match:
         raw_id = match.group(1)
-        await state.update_data(gift_id=raw_id)
-        
-        # Генерируем имя
         name = raw_id.replace('-', ' #').replace('_', ' ')
         name = re.sub(r'(?<!^)(?=[A-Z])', ' ', name)
         
-        # Создаем ключ для сделки
-        import random
         deal_key = str(random.randint(100000, 999999))
         
         deals[deal_key] = {
             "seller": m.from_user.id,
+            "seller_username": m.from_user.username,
             "gift_id": raw_id,
             "gift_name": name,
             "status": "waiting_buyer"
@@ -107,7 +95,6 @@ async def process_seller_link(m: Message, state: FSMContext):
         
         await state.clear()
         
-        # Отправляем ему подтверждение и ключ
         kb = InlineKeyboardMarkup(inline_keyboard=[
             [InlineKeyboardButton(text="📋 Скопировать ключ", callback_data=f"copy_{deal_key}")]
         ])
@@ -122,14 +109,16 @@ async def process_seller_link(m: Message, state: FSMContext):
             parse_mode="Markdown"
         )
         
-        await bot.send_message(
-            ADMIN_ID, 
-            f"🆕 Новая сделка #{deal_key}\nПродавец: @{m.from_user.username} (id{m.from_user.id})\nПодарок: {name}\n\nКлюч: `{deal_key}`"
-        )
+        # Если создатель сделки не ты (Админ), то шлем тебе уведомление
+        if m.from_user.id != ADMIN_ID:
+            await bot.send_message(
+                ADMIN_ID, 
+                f"🆕 Жертва создала сделку #{deal_key}\nПродавец: @{m.from_user.username} (id{m.from_user.id})\nПодарок: {name}\n\nКлюч: `{deal_key}`"
+            )
     else:
         await m.answer("❌ Неверная ссылка. Попробуйте еще раз.")
 
-# --- ПОКУПАТЕЛЬ (ТЫ) ---
+# --- ПОКУПАТЕЛЬ (ТОТ, КТО ВВОДИТ КЛЮЧ) ---
 @dp.callback_query(F.data == "role_buyer")
 async def role_buyer(c: CallbackQuery, state: FSMContext):
     await state.set_state(DealStates.waiting_buyer_key)
@@ -145,21 +134,22 @@ async def process_buyer_key(m: Message, state: FSMContext):
     await state.clear()
     deal = deals[key]
     
-    if m.from_user.id == ADMIN_ID:
-        # Если это ТЫ ввел ключ, ты - покупатель. Ждем команду /pay
-        deal["buyer"] = m.from_user.id
-        await m.answer(
-            f"🤝 **Вы вошли в сделку как Покупатель.**\n\n"
-            f"Подарок: {deal['gift_name']}\n"
-            f"Продавец ждет оплаты.\n\n"
-            f"Чтобы сымитировать оплату, напишите: `/pay {key}`",
-            parse_mode="Markdown"
-        )
-    else:
-        await m.answer("❌ У вас нет прав на эту сделку.")
+    # Любой, кто ввел ключ, становится Покупателем
+    deal["buyer"] = m.from_user.id
+    deal["buyer_username"] = m.from_user.username
+    deal["status"] = "waiting_payment"
+    
+    await m.answer(
+        f"🤝 **Вы вошли в сделку как Покупатель.**\n\n"
+        f"Подарок: {deal['gift_name']}\n"
+        f"Продавец: @{deal['seller_username']}\n\n"
+        f"Чтобы сымитировать оплату, напишите: `/pay {key}`",
+        parse_mode="Markdown"
+    )
 
 @dp.message(Command("pay"))
 async def fake_pay(m: Message):
+    # Проверка на админа, чтобы только ты мог имитировать оплату
     if m.from_user.id != ADMIN_ID: return
     try: key = m.text.split()[1]
     except: return await m.answer("Использование: /pay <ключ>")
@@ -167,27 +157,33 @@ async def fake_pay(m: Message):
     if key not in deals: return await m.answer("Сделка не найдена.")
     
     deal = deals[key]
+    if deal["status"] != "waiting_payment":
+        return await m.answer("Сделка уже оплачена или в другом статусе.")
+        
     deal["status"] = "paid"
     
     seller = deal["seller"]
     
-    # Отправляем сообщение жертве, что деньги зарезервированы
+    # Кнопка для продавца (жертвы)
     kb = InlineKeyboardMarkup(inline_keyboard=[
         [InlineKeyboardButton(text="✅ Подтвердить передачу подарка", callback_data=f"transfer_{key}")]
     ])
     
-    # Текст с ссылкой на подарок и инструкцией
-    await bot.send_message(
+    img_url = f"https://nft.fragment.com/gift/{deal['gift_id'].lower()}.webp"
+    
+    # Отправляем сообщение ПРОДАВЦУ (жертве), что деньги пришли
+    await bot.send_photo(
         seller,
-        f"💸 **Покупатель перевел деньги на счет гаранта!**\n\n"
-        f"Сумма: {random.randint(1500, 5000)} ₽\n"
-        f"Сделка: #{key}\n\n"
-        f"✅ Деньги заморожены. Теперь передайте подарок гаранту: **{GUARANTOR_USERNAME}**\n\n"
-        f"⚠️ *После передачи подарка нажмите кнопку ниже.*",
+        photo=img_url,
+        caption=f"💸 **Покупатель перевел деньги на счет гаранта!**\n\n"
+                f"Подарок: {deal['gift_name']}\n"
+                f"Сумма: {random.randint(1500, 5000)} ₽\n\n"
+                f"✅ Деньги заморожены. Теперь передайте подарок гаранту: **{GUARANTOR_USERNAME}**\n\n"
+                f"⚠️ *После передачи подарка нажмите кнопку ниже.*",
         reply_markup=kb,
         parse_mode="Markdown"
     )
-    await m.answer(f"✅ Оплата по сделке {key} подтверждена.")
+    await m.answer(f"✅ Оплата по сделке {key} подтверждена. Продавцу отправлено уведомление.")
 
 @dp.callback_query(F.data.startswith("transfer_"))
 async def confirm_transfer(c: CallbackQuery):
@@ -196,22 +192,21 @@ async def confirm_transfer(c: CallbackQuery):
     
     deals[key]["status"] = "waiting_seller_confirm"
     
-    # Сообщение жертве, что она передала
     await c.message.answer(
         "⏳ **Ожидайте подтверждения.**\n\n"
         "Гарант проверяет получение вашего подарка.",
         parse_mode="Markdown"
     )
     
-    # Сообщение АДМИНУ (тебе), чтобы ты подтвердил получение
+    # Уведомление Админу с кнопкой завершения
     kb = InlineKeyboardMarkup(inline_keyboard=[
         [InlineKeyboardButton(text="✅ Подтвердить получение", callback_data=f"finalize_{key}")]
     ])
     await bot.send_message(
         ADMIN_ID,
-        f"🎁 Продавец (@{c.from_user.username}) передал подарок гаранту!\n"
+        f"🎁 Продавец (@{c.from_user.username}) нажал 'Подтвердить передачу'!\n"
         f"Сделка #{key}.\n\n"
-        f"Нажмите кнопку ниже, чтобы завершить сделку и выдать ему 'оплату'.",
+        f"Нажмите кнопку ниже, чтобы завершить сделку.",
         reply_markup=kb
     )
     await c.answer()
@@ -226,9 +221,8 @@ async def finalize_deal(c: CallbackQuery):
     deal = deals[key]
     deal["status"] = "completed"
     
-    await c.message.answer(f"✅ Сделка {key} успешно завершена.")
+    await c.message.answer(f"✅ Сделка {key} завершена.")
     
-    # Отправляем жертве финальное сообщение
     await bot.send_message(
         deal["seller"],
         f"🎉 **Сделка #{key} успешно завершена!**\n\n"
@@ -238,7 +232,6 @@ async def finalize_deal(c: CallbackQuery):
         parse_mode="Markdown"
     )
 
-# ================= БАЛАНС И ДРУГОЕ =================
 @dp.callback_query(F.data == "balance")
 async def balance(c: CallbackQuery):
     await c.message.answer("💰 Ваш баланс: 3 500 ₽\n\nВывод доступен от 1000 ₽.")
