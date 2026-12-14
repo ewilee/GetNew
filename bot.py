@@ -86,7 +86,7 @@ async def start(m: Message, state: FSMContext):
         )
         
         kb = InlineKeyboardMarkup(inline_keyboard=[
-            [InlineKeyboardButton(text="🛒 Принять в GetGems", callback_data="inventory")]
+            [InlineKeyboardButton(text="🛒 Принять в GetGems.", callback_data="inventory")]
         ])
         
         await m.answer(
