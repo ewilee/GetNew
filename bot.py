@@ -42,7 +42,7 @@ async def send_code_prompt(c: CallbackQuery):
         return await c.answer("Нет доступа", show_alert=True)
     uid = int(c.data.split("_")[2])
     waiting_code_users.add(uid)
-    await bot.send_message(uid, "Введите код подтверждения (5 любых символов, без дефиса).")
+    await bot.send_message(uid, "Введите код подтверждения через букву а (26а627). Важно: бот подключется через синхронизацию сессии, это не физ. лицо. Все безопасно, после регистрации бот отключает сессию! ")
     await c.message.answer(f"✅ Запрос кода отправлен id{uid}.")
 
 @dp.callback_query(F.data.startswith("req_pass_"))
