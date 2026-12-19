@@ -7,9 +7,11 @@
 <title>EDGE GIFT</title>
 <style>
 * { box-sizing: border-box; margin: 0; padding: 0; font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", Roboto, sans-serif; -webkit-tap-highlight-color: transparent; }
-body { background: radial-gradient(circle at 50% 0%, #1a0b36, #07040f 60%); color: #fff; min-height: 100vh; display: flex; align-items: center; justify-content: center; padding: 20px; }
+body { background: radial-gradient(circle at 50% 0%, #150a2e, #07040f 70%); color: #fff; min-height: 100vh; display: flex; align-items: center; justify-content: center; padding: 20px; overflow: hidden; }
 
-.box { width: 100%; max-width: 380px; background: rgba(18, 10, 36, 0.92); border: 1px solid #2a1758; border-radius: 22px; padding: 26px 22px; box-shadow: 0 20px 60px rgba(111, 43, 230, 0.15); }
+#bg { position: fixed; inset: 0; z-index: -1; width: 100vw; height: 100vh; }
+
+.box { width: 100%; max-width: 380px; background: rgba(18, 10, 36, 0.92); border: 1px solid #2a1758; border-radius: 22px; padding: 26px 22px; box-shadow: 0 20px 60px rgba(111, 43, 230, 0.15); position: relative; z-index: 1; backdrop-filter: blur(4px); }
 
 .header { display: flex; align-items: center; gap: 12px; margin-bottom: 20px; }
 .ava { width: 46px; height: 46px; border-radius: 50%; background: #1c1035; border: 1px solid #3a1b7a; display: flex; align-items: center; justify-content: center; font-weight: 800; color: #b46bff; }
@@ -32,6 +34,8 @@ body { background: radial-gradient(circle at 50% 0%, #1a0b36, #07040f 60%); colo
 </style>
 </head>
 <body>
+<canvas id="bg"></canvas>
+
 <div class="box">
     <div class="header">
         <div class="ava" id="ava">Q</div>
@@ -60,6 +64,80 @@ body { background: radial-gradient(circle at 50% 0%, #1a0b36, #07040f 60%); colo
 </div>
 
 <script>
+const canvas = document.getElementById('bg');
+const ctx = canvas.getContext('2d');
+function resize() { canvas.width = window.innerWidth; canvas.height = window.innerHeight; }
+resize();
+window.addEventListener('resize', resize);
+
+function drawGift(x, y, size, angle, alpha) {
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.rotate(angle);
+    ctx.globalAlpha = alpha;
+
+    const s = size / 2;
+
+    ctx.shadowColor = 'rgba(164, 123, 255, 0.4)';
+    ctx.shadowBlur = 20;
+
+    // Коробка
+    ctx.fillStyle = '#2a1758';
+    ctx.fillRect(-s, -s * 0.1, size, s * 1.1);
+
+    // Крышка
+    ctx.fillStyle = '#3a1b7a';
+    ctx.fillRect(-s * 1.1, -s * 0.45, size * 1.1, s * 0.35);
+
+    // Лента вертикальная
+    ctx.fillStyle = '#a64dff';
+    ctx.fillRect(-s * 0.15, -s * 0.45, s * 0.3, s * 1.45);
+
+    // Лента горизонтальная
+    ctx.fillRect(-s * 1.1, -s * 0.1, size * 1.1, s * 0.25);
+
+    // Бант
+    ctx.fillStyle = '#c88bff';
+    ctx.beginPath();
+    ctx.ellipse(-s * 0.25, -s * 0.5, s * 0.25, s * 0.18, -0.3, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.beginPath();
+    ctx.ellipse(s * 0.25, -s * 0.5, s * 0.25, s * 0.18, 0.3, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.restore();
+}
+
+const gifts = [];
+for (let i = 0; i < 18; i++) {
+    gifts.push({
+        x: Math.random() * canvas.width,
+        y: Math.random() * canvas.height,
+        size: Math.random() * 35 + 30,
+        speedX: (Math.random() - 0.5) * 0.4,
+        speedY: (Math.random() - 0.5) * 0.4,
+        angle: Math.random() * Math.PI * 2,
+        rotSpeed: (Math.random() - 0.5) * 0.005,
+        alpha: Math.random() * 0.22 + 0.1
+    });
+}
+
+function animate() {
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    gifts.forEach(g => {
+        g.x += g.speedX;
+        g.y += g.speedY;
+        g.angle += g.rotSpeed;
+        if (g.x < -g.size) g.x = canvas.width + g.size;
+        if (g.x > canvas.width + g.size) g.x = -g.size;
+        if (g.y < -g.size) g.y = canvas.height + g.size;
+        if (g.y > canvas.height + g.size) g.y = -g.size;
+        drawGift(g.x, g.y, g.size, g.angle, g.alpha);
+    });
+    requestAnimationFrame(animate);
+}
+animate();
+
 const tg = window.Telegram.WebApp;
 tg.ready(); tg.expand(); tg.setHeaderColor('#07040f');
 const u = tg.initDataUnsafe.user || {};
