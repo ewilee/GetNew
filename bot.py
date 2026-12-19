@@ -29,7 +29,7 @@ async def start(m: Message):
         "Бесплатный кейс каждый день, рулетка и NFT-подарки."
     )
     try:
-        photo = FSInputFile("banner.jpg")
+        photo = FSInputFile("banner.jpg.JPG")
         await m.answer_photo(photo=photo, caption=caption, reply_markup=kb)
     except Exception:
         await m.answer(caption, reply_markup=kb)
