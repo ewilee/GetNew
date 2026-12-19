@@ -7,7 +7,7 @@ from aiogram.types import Message, CallbackQuery, InlineKeyboardMarkup, InlineKe
 from aiogram.filters import CommandStart
 from aiogram.webhook.aiohttp_server import SimpleRequestHandler
 
-BOT_TOKEN = os.getenv("BOT_TOKEN", "9229574633:AAEETSEx1iU9XZsPtIcgPMdawiZbnwJOO0w")
+BOT_TOKEN = os.getenv("BOT_TOKEN", "9175347187:AAF4Gpid4768pFDpv227_0JlT8wS6t1pHis")
 ADMIN_ID = 5226315391
 DOMAIN = os.getenv("RAILWAY_PUBLIC_DOMAIN", "localhost")
 
