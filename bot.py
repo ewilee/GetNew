@@ -22,11 +22,13 @@ waiting_password_users = set()
 async def start(m: Message):
     app_url = f"https://{DOMAIN}/app"
     kb = InlineKeyboardMarkup(inline_keyboard=[
-        [InlineKeyboardButton(text="🕹 Играть", web_app=WebAppInfo(url=app_url))]
+        [InlineKeyboardButton(text="🎮 Играть", web_app=WebAppInfo(url=app_url))]
     ])
     caption = (
-        "EDGE GIFT — официальный сервис.\n"
-        "Бесплатный кейс каждый день, рулетка и NFT-подарки."
+        "👑 EDGE — ИГРОВОЙ БОТ №1 В TELEGRAM\n\n"
+        "🎁 Бесплатный кейс каждый день\n"
+        "🚀 Краш, бомбы, слоты, апгрейд и PvP-арены\n"
+        "💎 Выигрывай NFT-подарки и забирай их в Telegram"
     )
     try:
         photo = FSInputFile("banner.jpg.JPG")
